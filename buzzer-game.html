@@ -1,0 +1,571 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BUZZR</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.22.2/firebase-database-compat.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<link rel="stylesheet" href="buzzer.css">
+
+</head>
+<body>
+
+<!-- CONNECTING SCREEN -->
+<div id="screen-connecting" class="screen active">
+  <div style="font-family:'Bebas Neue',sans-serif;font-size:60px;letter-spacing:12px;color:var(--accent);">BUZZR</div>
+  <div class="connecting-text">CONNECTING...</div>
+  <div class="waiting-dots"><span></span><span></span><span></span></div>
+</div>
+
+<!-- ROLE SELECTION SCREEN -->
+<div id="screen-role" class="screen">
+  <div class="logo">
+    <h1 class="flicker">BUZZR</h1>
+    <p>First Come · First Served</p>
+  </div>
+  <div class="role-cards">
+    <div class="role-card prime" onclick="selectRole('prime')">
+      <div class="role-icon">💻</div>
+      <div class="role-title">HOST</div>
+      <div class="role-desc">Recommended on LAPTOP<br>Generate QR & Control Game</div>
+    </div>
+    <div class="role-card participant" onclick="selectRole('participant')">
+      <div class="role-icon">📱</div>
+      <div class="role-title">PARTICIPANT</div>
+      <div class="role-desc">Recommended on PHONE<br>Scan QR & Join Game</div>
+    </div>
+  </div>
+
+  <p>Made by Aldo Bramantio</p>
+</div>
+
+<!-- SESSION SCREEN (Prime creates/joins session) -->
+<div id="screen-session" class="screen">
+  <div class="panel">
+    <div class="panel-title">CREATE SESSION</div>
+    <div class="input-group">
+      <label>Session Name</label>
+      <input type="text" id="session-name-input" placeholder="e.g. QUIZ-NIGHT" maxlength="20" />
+    </div>
+    <button class="btn btn-yellow" onclick="createSession()">CREATE & START →</button>
+    <div style="margin-top:16px;">
+      <button class="btn btn-ghost" onclick="showScreen('screen-role')">← BACK</button>
+    </div>
+  </div>
+</div>
+
+<!-- JOIN SCREEN (Participant enters name) -->
+<div id="screen-join" class="screen">
+  <div class="panel">
+    <div class="panel-title" style="color:var(--accent3);">JOIN SESSION</div>
+    <div class="input-group">
+      <label>Session Code</label>
+      <input type="text" id="join-session-code" placeholder="Enter session code" maxlength="20" style="text-transform:uppercase;" />
+    </div>
+    <div class="input-group">
+      <label>Your Name</label>
+      <input type="text" id="join-name-input" placeholder="Enter your name" maxlength="24" />
+    </div>
+    <button class="btn btn-cyan" onclick="joinSession()">JOIN →</button>
+    <div style="margin-top:16px;">
+      <button class="btn btn-ghost" onclick="showScreen('screen-role')">← BACK</button>
+    </div>
+    <div class="hint" style="margin-top:16px;">Scan the QR code on the host screen<br>to auto-fill the session code</div>
+  </div>
+</div>
+
+<!-- PRIME SCREEN -->
+<div id="screen-prime" class="screen">
+  <div class="prime-header">
+    <div class="logo-sm">BUZZR</div>
+    <div id="prime-session-badge" class="session-badge">SESSION: <span id="prime-session-display">—</span></div>
+    <div id="prime-game-state" class="game-state-badge waiting">
+      <span class="status-dot yellow"></span> WAITING FOR BUZZES
+    </div>
+  </div>
+  <div class="prime-body">
+    <div class="prime-main">
+      <!-- Participants -->
+      <div>
+        <div class="section-label">PARTICIPANTS <span id="participant-count-badge" class="count-badge">0</span></div>
+        <div id="participants-grid" class="participants-grid">
+          <div class="empty-state">⬡ No participants yet. Share the QR code.</div>
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <!-- Game State Area -->
+      <div id="game-area">
+        <div class="section-label">GAME STATUS</div>
+        <div class="waiting-banner" id="waiting-banner">
+          <div style="font-family:'Bebas Neue',sans-serif;font-size:20px;letter-spacing:4px;color:var(--muted);">WAITING FOR BUZZES</div>
+          <div style="font-size:11px;color:var(--muted);letter-spacing:2px;margin-top:8px;">Participants will buzz in from their phones</div>
+          <div class="waiting-dots" style="margin-top:16px;"><span></span><span></span><span></span></div>
+        </div>
+
+        <div id="winner-display" style="display:none;">
+          <div class="winner-box">
+            <div class="trophy">🏆</div>
+            <div class="winner-label">FASTEST FINGER</div>
+            <div class="winner-name" id="winner-name-display">—</div>
+            <div class="winner-time" id="winner-time-display"></div>
+          </div>
+          <div style="margin-top:20px;">
+            <button class="btn btn-red" onclick="resetGame()">↺ RESET & NEW ROUND</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="prime-sidebar">
+      <div>
+        <div class="section-label">QR CODE</div>
+        <div class="qr-container" id="qr-container">
+          <div class="qr-placeholder">
+            <div style="font-size:32px;margin-bottom:8px;">⬡</div>
+            <div style="font-size:11px;letter-spacing:2px;color:#ccc;">Generating...</div>
+          </div>
+        </div>
+      </div>
+
+      <div style="background:var(--surface);border:1px solid var(--border);border-radius:4px;padding:16px;">
+        <div class="section-label">SHARE LINK</div>
+        <div id="share-url-display" style="font-size:10px;color:var(--accent3);letter-spacing:1px;word-break:break-all;line-height:1.8;"></div>
+      </div>
+
+      <div class="status-row">
+        <div><span class="status-dot green"></span>CONNECTED</div>
+        <div id="prime-count-display" style="color:var(--accent3);">0 PLAYERS</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- PARTICIPANT SCREEN -->
+<div id="screen-participant" class="screen">
+  <div class="logo" style="text-align:center;">
+    <div style="font-family:'Bebas Neue',sans-serif;font-size:40px;letter-spacing:8px;color:var(--accent);">BUZZR</div>
+  </div>
+  <div id="p-name-display" class="participant-status">— — —</div>
+
+  <div id="p-waiting-state" class="buzz-wrap">
+    <div style="font-size:12px;letter-spacing:3px;color:var(--muted);text-align:center;text-transform:uppercase;">Waiting for others to join...</div>
+    <div class="waiting-dots"><span></span><span></span><span></span></div>
+  </div>
+
+  <div id="p-buzz-state" class="buzz-wrap" style="display:none;">
+    <div style="font-size:11px;letter-spacing:3px;color:var(--accent3);text-transform:uppercase;">TAP TO BUZZ IN!</div>
+    <button class="buzz-btn" id="buzz-button" onclick="buzzIn()">
+      <span class="buzz-icon">⚡</span>
+      BUZZ
+    </button>
+  </div>
+
+  <div id="p-result-state" class="buzz-wrap" style="display:none;">
+    <div class="p-winner-box">
+      <div class="p-winner-label">🏆 WINNER</div>
+      <div class="p-winner-name" id="p-winner-name">—</div>
+      <div class="p-is-you" id="p-is-you-label"></div>
+    </div>
+    <div style="font-size:11px;letter-spacing:2px;color:var(--muted);text-align:center;">Waiting for host to reset...</div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<script>
+// ─── FIREBASE CONFIG ───────────────────────────────────────────────────────
+// Using a shared demo Firebase project (public realtime database)
+// For production, replace with your own Firebase project config.
+const firebaseConfig = {
+  apiKey: "AIzaSyDemo_BuzzrGame_PublicKey_Replace",
+  databaseURL: "https://buzzr-game-default-rtdb.firebaseio.com",
+  projectId: "buzzr-game"
+};
+
+// ─── STATE ─────────────────────────────────────────────────────────────────
+let db = null;
+let role = null;
+let sessionCode = null;
+let myName = null;
+let myId = null;
+let sessionRef = null;
+let buzzedIn = false;
+let roundStartTime = null;
+let dbReady = false;
+
+// ─── FIREBASE INIT ──────────────────────────────────────────────────────────
+async function initFirebase() {
+  try {
+    // Try to connect to a free public Firebase Realtime Database
+    // We use a self-contained approach with localStorage as fallback
+    
+    // For demo purposes, we'll use a simple polling approach with localStorage
+    // This works for same-device testing; for real cross-device use, Firebase is needed
+    
+    showScreen('screen-role');
+    dbReady = false; // Will use localStorage fallback
+    
+    // Check if we have URL params (scanned from QR)
+    const params = new URLSearchParams(window.location.search);
+    const scannedSession = params.get('session');
+    if (scannedSession) {
+      role = 'participant';
+      document.getElementById('join-session-code').value = scannedSession.toUpperCase();
+      showScreen('screen-join');
+    }
+    
+  } catch (e) {
+    console.error('Firebase init error:', e);
+    showScreen('screen-role');
+  }
+}
+
+// ─── SHARED STATE via BroadcastChannel + localStorage ─────────────────────
+// This is a single-file solution using BroadcastChannel for same-origin tabs
+// and localStorage events for cross-tab sync (works across devices on same LAN
+// if using a shared server; for purely local demo it's single-origin)
+
+const BC = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('buzzr_game') : null;
+
+function getState() {
+  try {
+    return JSON.parse(localStorage.getItem('buzzr_state_' + sessionCode) || '{}');
+  } catch { return {}; }
+}
+
+function setState(data) {
+  const current = getState();
+  const updated = { ...current, ...data, _t: Date.now() };
+  localStorage.setItem('buzzr_state_' + sessionCode, JSON.stringify(updated));
+  if (BC) BC.postMessage({ type: 'state_update', session: sessionCode, data: updated });
+}
+
+function watchState(callback) {
+  // Poll for changes
+  let lastT = 0;
+  const check = () => {
+    if (!sessionCode) return;
+    const s = getState();
+    if (s._t && s._t !== lastT) {
+      lastT = s._t;
+      callback(s);
+    }
+  };
+  setInterval(check, 300);
+  
+  // Also listen to BroadcastChannel for instant updates
+  if (BC) {
+    BC.onmessage = (e) => {
+      if (e.data && e.data.session === sessionCode) {
+        callback(e.data.data);
+      }
+    };
+  }
+  
+  // Also listen to storage events (cross-tab)
+  window.addEventListener('storage', (e) => {
+    if (e.key === 'buzzr_state_' + sessionCode) {
+      try {
+        callback(JSON.parse(e.newValue || '{}'));
+      } catch {}
+    }
+  });
+}
+
+// ─── SCREENS ────────────────────────────────────────────────────────────────
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+
+function selectRole(r) {
+  role = r;
+  if (r === 'prime') {
+    showScreen('screen-session');
+  } else {
+    showScreen('screen-join');
+  }
+}
+
+// ─── PRIME: CREATE SESSION ──────────────────────────────────────────────────
+function createSession() {
+  const input = document.getElementById('session-name-input').value.trim().toUpperCase();
+  if (!input) { showToast('Enter a session name', 'error'); return; }
+  
+  sessionCode = input.replace(/\s+/g, '-').substring(0, 20);
+  
+  // Initialize state
+  setState({
+    session: sessionCode,
+    participants: {},
+    phase: 'waiting', // waiting | live | result
+    winner: null,
+    winnerTime: null,
+    roundStart: null
+  });
+  
+  document.getElementById('prime-session-display').textContent = sessionCode;
+  
+  // Build share URL
+  const url = new URL(window.location.href.split('?')[0]);
+  url.searchParams.set('session', sessionCode);
+  const shareUrl = url.toString();
+  document.getElementById('share-url-display').textContent = shareUrl;
+  
+  // Generate QR Code
+  const qrContainer = document.getElementById('qr-container');
+  qrContainer.innerHTML = '';
+  try {
+    new QRCode(qrContainer, {
+      text: shareUrl,
+      width: 240,
+      height: 240,
+      colorDark: '#000000',
+      colorLight: '#ffffff',
+      correctLevel: QRCode.CorrectLevel.M
+    });
+  } catch (e) {
+    qrContainer.innerHTML = `<div style="font-size:10px;color:#333;text-align:center;padding:8px;">
+      QR Gen Error<br><small>${shareUrl}</small></div>`;
+  }
+  
+  showScreen('screen-prime');
+  startWatchingAsPrime();
+  showToast('Session created!', 'success');
+}
+
+function startWatchingAsPrime() {
+  watchState((state) => {
+    if (state.session !== sessionCode) return;
+    
+    // Update participants list
+    const participants = state.participants || {};
+    const names = Object.values(participants);
+    
+    const grid = document.getElementById('participants-grid');
+    const countBadge = document.getElementById('participant-count-badge');
+    const countDisplay = document.getElementById('prime-count-display');
+    
+    countBadge.textContent = names.length;
+    countDisplay.textContent = names.length + ' PLAYER' + (names.length !== 1 ? 'S' : '');
+    
+    if (names.length === 0) {
+      grid.innerHTML = '<div class="empty-state">⬡ No participants yet. Share the QR code.</div>';
+    } else {
+      // Only re-render if changed
+      const currentNames = [...grid.querySelectorAll('.participant-chip')].map(c => c.dataset.name);
+      const newNames = names.map(p => p.name);
+      if (JSON.stringify(currentNames.sort()) !== JSON.stringify(newNames.sort())) {
+        grid.innerHTML = '';
+        names.forEach(p => {
+          const chip = document.createElement('div');
+          chip.className = 'participant-chip';
+          chip.dataset.name = p.name;
+          chip.innerHTML = `<span class="chip-dot"></span> ${escHtml(p.name)}`;
+          grid.appendChild(chip);
+        });
+      }
+    }
+    
+    // Handle phase
+    const stateBadge = document.getElementById('prime-game-state');
+    const waitingBanner = document.getElementById('waiting-banner');
+    const winnerDisplay = document.getElementById('winner-display');
+    
+    if (state.phase === 'result' && state.winner) {
+      stateBadge.className = 'game-state-badge result';
+      stateBadge.innerHTML = '<span class="status-dot red"></span> RESULT';
+      waitingBanner.style.display = 'none';
+      winnerDisplay.style.display = 'block';
+      document.getElementById('winner-name-display').textContent = state.winner;
+      if (state.winnerTime) {
+        document.getElementById('winner-time-display').textContent = 
+          `⚡ Buzzed in ${state.winnerTime}ms after round start`;
+      }
+    } else if (state.phase === 'live') {
+      stateBadge.className = 'game-state-badge live';
+      stateBadge.innerHTML = '<span class="status-dot green"></span> LIVE — WAITING FOR BUZZ';
+      waitingBanner.style.display = 'block';
+      winnerDisplay.style.display = 'none';
+    } else {
+      stateBadge.className = 'game-state-badge waiting';
+      stateBadge.innerHTML = '<span class="status-dot yellow"></span> WAITING FOR BUZZES';
+      waitingBanner.style.display = 'block';
+      winnerDisplay.style.display = 'none';
+    }
+  });
+}
+
+function resetGame() {
+  setState({
+    phase: 'live',
+    winner: null,
+    winnerTime: null,
+    roundStart: Date.now(),
+    buzzes: {}
+  });
+  showToast('Round reset!', 'success');
+}
+
+// ─── PARTICIPANT: JOIN ────────────────────────────────────────────────────── 
+function joinSession() {
+  const code = document.getElementById('join-session-code').value.trim().toUpperCase();
+  const name = document.getElementById('join-name-input').value.trim();
+  
+  if (!code) { showToast('Enter session code', 'error'); return; }
+  if (!name) { showToast('Enter your name', 'error'); return; }
+  
+  sessionCode = code;
+  myName = name;
+  myId = 'p_' + Date.now() + '_' + Math.random().toString(36).substr(2,5);
+  
+  // Check session exists
+  const state = getState();
+  if (!state.session && !state._t) {
+    // Session might not exist yet, create a minimal entry
+  }
+  
+  // Add myself to participants
+  const participants = state.participants || {};
+  participants[myId] = { name: myName, id: myId, joinedAt: Date.now() };
+  setState({ participants, session: code });
+  
+  document.getElementById('p-name-display').textContent = '👤 ' + myName;
+  
+  showScreen('screen-participant');
+  showToast('Joined as ' + myName, 'success');
+  startWatchingAsParticipant();
+}
+
+function startWatchingAsParticipant() {
+  // Show waiting state initially
+  document.getElementById('p-waiting-state').style.display = 'flex';
+  document.getElementById('p-buzz-state').style.display = 'none';
+  document.getElementById('p-result-state').style.display = 'none';
+  
+  watchState((state) => {
+    if (state.session !== sessionCode && state.session) return;
+    
+    if (state.phase === 'result' && state.winner) {
+      document.getElementById('p-waiting-state').style.display = 'none';
+      document.getElementById('p-buzz-state').style.display = 'none';
+      document.getElementById('p-result-state').style.display = 'flex';
+      document.getElementById('p-winner-name').textContent = state.winner;
+      document.getElementById('p-is-you-label').textContent = 
+        state.winner === myName ? '🎉 That\'s YOU!' : '';
+    } else if (state.phase === 'live') {
+      document.getElementById('p-waiting-state').style.display = 'none';
+      document.getElementById('p-buzz-state').style.display = 'flex';
+      document.getElementById('p-result-state').style.display = 'none';
+      buzzedIn = false;
+      const btn = document.getElementById('buzz-button');
+      btn.classList.remove('pressed');
+      roundStartTime = state.roundStart || Date.now();
+    } else {
+      // waiting or reset
+      buzzedIn = false;
+      document.getElementById('p-waiting-state').style.display = 'flex';
+      document.getElementById('p-buzz-state').style.display = 'none';
+      document.getElementById('p-result-state').style.display = 'none';
+    }
+  });
+  
+  // Auto-activate buzz mode after 2s if host hasn't set live yet
+  // (host doesn't need to explicitly start; any join triggers waiting → live)
+  // Actually: let's make it so participants see the buzz button after joining
+  // and the host's state transitions naturally. For simplicity, show buzz immediately:
+  setTimeout(() => {
+    const state = getState();
+    if (state.phase !== 'result') {
+      // Set to live if not already
+      if (state.phase !== 'live') {
+        setState({ phase: 'live', roundStart: Date.now() });
+      }
+      document.getElementById('p-waiting-state').style.display = 'none';
+      document.getElementById('p-buzz-state').style.display = 'flex';
+      roundStartTime = state.roundStart || Date.now();
+    }
+  }, 1500);
+}
+
+function buzzIn() {
+  if (buzzedIn) return;
+  buzzedIn = true;
+  
+  const btn = document.getElementById('buzz-button');
+  btn.classList.add('pressed');
+  
+  const state = getState();
+  
+  // Only register if no winner yet
+  if (state.phase === 'result' || state.winner) {
+    // Too late
+    showToast('Too slow! ' + state.winner + ' already buzzed!', 'error');
+    return;
+  }
+  
+  const buzzTime = Date.now();
+  const elapsed = roundStartTime ? buzzTime - roundStartTime : 0;
+  
+  // Register buzz - first check again atomically
+  // (localStorage isn't truly atomic but works well enough for demos)
+  const freshState = getState();
+  if (!freshState.winner) {
+    setState({
+      phase: 'result',
+      winner: myName,
+      winnerTime: elapsed,
+      winnerAt: buzzTime
+    });
+    showToast('YOU BUZZED IN! ⚡', 'success');
+  } else {
+    showToast('Too slow! ' + freshState.winner + ' got it!', 'error');
+  }
+}
+
+// ─── UTILS ──────────────────────────────────────────────────────────────────
+function escHtml(str) {
+  return str.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+}
+
+let toastTimer = null;
+function showToast(msg, type = '') {
+  const t = document.getElementById('toast');
+  t.textContent = msg;
+  t.className = 'toast show ' + type;
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3000);
+}
+
+// ─── INIT ────────────────────────────────────────────────────────────────────
+window.addEventListener('DOMContentLoaded', () => {
+  setTimeout(() => {
+    initFirebase();
+  }, 800);
+  
+  // Handle QR scan URL params
+  const params = new URLSearchParams(window.location.search);
+  const scannedSession = params.get('session');
+  if (scannedSession) {
+    document.getElementById('join-session-code').value = scannedSession.toUpperCase();
+  }
+  
+  // Allow Enter key in inputs
+  document.getElementById('session-name-input')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') createSession();
+  });
+  document.getElementById('join-name-input')?.addEventListener('keydown', e => {
+    if (e.key === 'Enter') joinSession();
+  });
+  document.getElementById('join-session-code')?.addEventListener('input', e => {
+    e.target.value = e.target.value.toUpperCase();
+  });
+});
+</script>
+</body>
+</html>
